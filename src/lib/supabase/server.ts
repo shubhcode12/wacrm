@@ -1,28 +1,26 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { getSessionUser } from '@/lib/auth';
+import { createAdminDbClient, createServerDbClient } from '@/lib/db/server';
+import type { DbClient } from '@/lib/db/builder';
 
-export async function createClient() {
-  const cookieStore = await cookies()
+export type ServerClient = DbClient & {
+  auth: {
+    getUser: () => Promise<{
+      data: { user: Awaited<ReturnType<typeof getSessionUser>> };
+      error: { message: string } | null;
+    }>;
+  };
+};
 
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll()
-        },
-        setAll(cookiesToSet) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) =>
-              cookieStore.set(name, value, options)
-            )
-          } catch {
-            // The `setAll` method was called from a Server Component.
-            // This can be ignored if you have middleware refreshing sessions.
-          }
-        },
-      },
-    }
-  )
+export async function createClient(): Promise<ServerClient> {
+  const user = await getSessionUser();
+  const db = user ? createServerDbClient(user.id) : createAdminDbClient();
+
+  return Object.assign(db, {
+    auth: {
+      getUser: async () => ({
+        data: { user },
+        error: user ? null : { message: 'Unauthorized' },
+      }),
+    },
+  });
 }

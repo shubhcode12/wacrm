@@ -1,18 +1,36 @@
-import { createBrowserClient } from '@supabase/ssr'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import { createClient as createDbClient } from '@/lib/db/client';
+import type { DbClient } from '@/lib/db/builder';
 
-// Singleton instance — one client shared across the whole browser session.
-// Creating multiple clients causes auth-lock contention ("Lock was released
-// because another request stole it") and intermittent fetch failures.
-let browserClient: SupabaseClient | undefined
+async function fetchCurrentUser() {
+  try {
+    const res = await fetch('/api/auth/me', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.user ?? null;
+  } catch {
+    return null;
+  }
+}
 
-export function createClient() {
-  if (browserClient) return browserClient
+export type BrowserClient = DbClient & {
+  auth: {
+    getUser: () => Promise<{ data: { user: any }; error: null }>;
+    getSession: () => Promise<{ data: { session: { user: any } | null }; error: null }>;
+  };
+};
 
-  browserClient = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
-
-  return browserClient
+export function createClient(): BrowserClient {
+  const db = createDbClient();
+  return Object.assign(db, {
+    auth: {
+      getUser: async () => {
+        const user = await fetchCurrentUser();
+        return { data: { user }, error: null };
+      },
+      getSession: async () => {
+        const user = await fetchCurrentUser();
+        return { data: { session: user ? { user } : null }, error: null };
+      },
+    },
+  });
 }

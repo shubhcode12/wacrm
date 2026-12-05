@@ -69,6 +69,7 @@ export default function RootLayout({
     <html
       lang="en"
       data-theme={DEFAULT_THEME}
+      suppressHydrationWarning
       className={`${inter.variable} h-full antialiased`}
     >
       <head>
@@ -82,7 +83,7 @@ export default function RootLayout({
         <ThemeProvider>
           {children}
           <Toaster
-            theme="dark"
+            theme="light"
             position="top-right"
             toastOptions={{
               style: {
