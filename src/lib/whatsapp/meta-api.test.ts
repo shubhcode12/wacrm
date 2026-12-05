@@ -298,6 +298,14 @@ describe("sendTemplateMessage — image header", () => {
     });
   });
 
+  it("sends named variables with parameter_name", async () => {
+    const calls = capture();
+    await sendTemplateMessage({ ...args, headerImageLink: "https://x.test/card.png", namedParams: { name: "Priya" } });
+    expect((calls[0] as { template: { components: unknown[] } }).template.components[1]).toEqual(
+      { type: "body", parameters: [{ type: "text", parameter_name: "name", text: "Priya" }] },
+    );
+  });
+
   it("sends no components for a plain template", async () => {
     const calls = capture();
     await sendTemplateMessage(args);

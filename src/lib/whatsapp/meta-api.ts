@@ -120,6 +120,8 @@ export interface SendTemplateMessageArgs {
   templateName: string
   language?: string
   params?: string[]
+  /** Values for a template approved with named variables ({{name}}), sent with parameter_name. */
+  namedParams?: Record<string, string>
   /** Public https image for templates approved with an IMAGE header. */
   headerImageLink?: string
   /** Meta's message_id of the message being replied to. */
@@ -140,6 +142,7 @@ export async function sendTemplateMessage(
     templateName,
     language = 'en_US',
     params,
+    namedParams,
     headerImageLink,
     contextMessageId,
   } = args
@@ -154,7 +157,12 @@ export async function sendTemplateMessage(
   if (headerImageLink) {
     components.push({ type: 'header', parameters: [{ type: 'image', image: { link: headerImageLink } }] })
   }
-  if (params && params.length > 0) {
+  if (namedParams && Object.keys(namedParams).length > 0) {
+    components.push({
+      type: 'body',
+      parameters: Object.entries(namedParams).map(([name, text]) => ({ type: 'text', parameter_name: name, text })),
+    })
+  } else if (params && params.length > 0) {
     components.push({
       type: 'body',
       parameters: params.map((p) => ({ type: 'text', text: String(p) })),

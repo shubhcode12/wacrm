@@ -16,6 +16,8 @@ import { sanitizePhoneForMeta, isValidE164, phonesMatch } from '@/lib/whatsapp/p
  *   | "type": "image",    "image": { "link": "https://…", "caption": "…" }   (or "type": "video", "video": {…})
  *
  * template.language defaults to the language of the synced template with that name.
+ * template.vars ({ "name": "Priya", … }) fills the body variables the synced template uses,
+ * named ({{name}}) or numbered ({{1}}); extra keys are ignored, missing ones are a 400.
  * template.image fills an IMAGE header; it is required when the synced template has
  * one and ignored when it doesn't. The response says which: { header_image: true|false }.
  *
@@ -28,7 +30,7 @@ type Body = {
   name?: string
   type?: 'text' | 'template' | 'image' | 'video'
   text?: string
-  template?: { name?: string; language?: string; params?: string[]; image?: string }
+  template?: { name?: string; language?: string; params?: string[]; vars?: Record<string, string | number>; image?: string }
   image?: Media
   video?: Media
 }
@@ -58,9 +60,19 @@ export async function POST(request: Request) {
 
   let language = body.template?.language
   let headerImageLink: string | undefined
+  let params = body.template?.params
+  let namedParams: Record<string, string> | undefined
   if (type === 'template') {
-    const { data: t } = await db.from('message_templates').select('language, header_type').eq('user_id', userId).eq('name', body.template!.name!).maybeSingle()
+    const { data: t } = await db.from('message_templates').select('language, header_type, body_text').eq('user_id', userId).eq('name', body.template!.name!).maybeSingle()
     language ??= t?.language ?? 'en_US'
+    const vars = body.template!.vars
+    const names = [...new Set([...String(t?.body_text ?? '').matchAll(/{{\s*(\w+)\s*}}/g)].map((m) => m[1]))]
+    if (vars && names.length) {
+      const missing = names.filter((n) => vars[n] == null || String(vars[n]).trim() === '')
+      if (missing.length) return bad(`Template ${body.template!.name} needs template.vars: ${missing.join(', ')}`)
+      if (names.every((n) => /^\d+$/.test(n))) params = names.sort((a, b) => Number(a) - Number(b)).map((n) => String(vars[n]))
+      else namedParams = Object.fromEntries(names.map((n) => [n, String(vars[n])]))
+    }
     if (t?.header_type === 'image') {
       headerImageLink = body.template!.image
       if (!headerImageLink?.startsWith('https://')) return bad(`Template ${body.template!.name} has an image header: send template.image as an https URL`)
@@ -71,7 +83,7 @@ export async function POST(request: Request) {
   try {
     waMessageId = (
       type === 'template'
-        ? await sendTemplateMessage({ ...auth, templateName: body.template!.name!, language, params: body.template!.params, headerImageLink })
+        ? await sendTemplateMessage({ ...auth, templateName: body.template!.name!, language, params, namedParams, headerImageLink })
         : media
           ? await sendMediaMessage({ ...auth, kind: type as 'image' | 'video', link: media.link!, caption: media.caption })
           : await sendTextMessage({ ...auth, text: body.text! })
