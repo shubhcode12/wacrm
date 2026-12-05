@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { DbClient } from './builder';
 import type { DbResult, QueryDescriptor } from './types';
 

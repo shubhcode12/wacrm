@@ -85,7 +85,8 @@ export function stripMongoId<T extends Record<string, unknown>>(
   doc: T | null
 ): Omit<T, '_id'> | null {
   if (!doc) return null;
-  const { _id: _, ...rest } = doc;
+  const rest = { ...doc };
+  delete rest._id;
   return rest;
 }
 

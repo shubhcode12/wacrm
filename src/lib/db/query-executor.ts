@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { Db, Filter, Document } from 'mongodb';
-import { getDb, stripMongoId, stripMongoIds } from '@/lib/mongodb';
+import { getDb, stripMongoIds } from '@/lib/mongodb';
 import type { DbResult, QueryDescriptor, QueryFilter } from './types';
 
 const ALLOWED_TABLES = new Set([
@@ -227,7 +227,10 @@ async function getScopeFilter(
 }
 
 function sanitizeProfileDoc(doc: Document): Document {
-  const { password_hash: _p, token_version: _t, _id: _id, ...rest } = doc;
+  const rest = { ...doc };
+  delete rest.password_hash;
+  delete rest.token_version;
+  delete rest._id;
   return {
     ...rest,
     user_id: rest.id,
@@ -331,6 +334,7 @@ function mergeFilters(a: Filter<Document>, b: Filter<Document>): Filter<Document
 export async function executeQuery(
   descriptor: QueryDescriptor,
   userId: string | null
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): Promise<DbResult<any>> {
   try {
     const db = await getDb();
@@ -550,13 +554,14 @@ export async function executeQuery(
     }
 
     return { data: null, error: { message: `Unsupported operation: ${op}` } };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[db/query-executor] Error:', err);
+    const e = err as { message?: string; code?: unknown };
     return {
       data: null,
       error: {
-        message: err?.message ?? 'Database query failed',
-        code: err?.code ? String(err.code) : undefined,
+        message: e?.message ?? 'Database query failed',
+        code: e?.code ? String(e.code) : undefined,
       },
     };
   }

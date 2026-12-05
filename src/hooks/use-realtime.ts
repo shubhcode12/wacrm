@@ -37,7 +37,6 @@ export function useRealtime({
 
   useEffect(() => {
     if (!enabled) {
-      setIsConnected(false);
       return;
     }
 
@@ -149,5 +148,5 @@ export function useRealtime({
     }
   }, []);
 
-  return { isConnected, unsubscribe };
+  return { isConnected: enabled && isConnected, unsubscribe };
 }

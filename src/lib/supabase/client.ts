@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { createClient as createDbClient } from '@/lib/db/client';
 import type { DbClient } from '@/lib/db/builder';
 
