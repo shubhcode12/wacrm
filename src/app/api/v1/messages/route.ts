@@ -12,10 +12,12 @@ import { sanitizePhoneForMeta, isValidE164, phonesMatch } from '@/lib/whatsapp/p
  *   Authorization: Bearer wsp_…
  *   { "to": "919876543210", "name": "Guest name",
  *     "type": "text",     "text": "…" }
- *   | "type": "template", "template": { "name": "…", "language": "en", "params": ["…"] }
+ *   | "type": "template", "template": { "name": "…", "language": "en", "params": ["…"], "image": "https://…" }
  *   | "type": "image",    "image": { "link": "https://…", "caption": "…" }   (or "type": "video", "video": {…})
  *
  * template.language defaults to the language of the synced template with that name.
+ * template.image fills an IMAGE header; it is required when the synced template has
+ * one and ignored when it doesn't. The response says which: { header_image: true|false }.
  *
  * The contact and conversation are found or created like an inbound
  * message would be, so replies land in the same inbox thread and
@@ -26,7 +28,7 @@ type Body = {
   name?: string
   type?: 'text' | 'template' | 'image' | 'video'
   text?: string
-  template?: { name?: string; language?: string; params?: string[] }
+  template?: { name?: string; language?: string; params?: string[]; image?: string }
   image?: Media
   video?: Media
 }
@@ -55,16 +57,21 @@ export async function POST(request: Request) {
   const auth = { phoneNumberId: config.phone_number_id, accessToken: decrypt(config.access_token), to }
 
   let language = body.template?.language
-  if (type === 'template' && !language) {
-    const { data: t } = await db.from('message_templates').select('language').eq('user_id', userId).eq('name', body.template!.name!).maybeSingle()
-    language = t?.language ?? 'en_US'
+  let headerImageLink: string | undefined
+  if (type === 'template') {
+    const { data: t } = await db.from('message_templates').select('language, header_type').eq('user_id', userId).eq('name', body.template!.name!).maybeSingle()
+    language ??= t?.language ?? 'en_US'
+    if (t?.header_type === 'image') {
+      headerImageLink = body.template!.image
+      if (!headerImageLink?.startsWith('https://')) return bad(`Template ${body.template!.name} has an image header: send template.image as an https URL`)
+    }
   }
 
   let waMessageId: string
   try {
     waMessageId = (
       type === 'template'
-        ? await sendTemplateMessage({ ...auth, templateName: body.template!.name!, language, params: body.template!.params })
+        ? await sendTemplateMessage({ ...auth, templateName: body.template!.name!, language, params: body.template!.params, headerImageLink })
         : media
           ? await sendMediaMessage({ ...auth, kind: type as 'image' | 'video', link: media.link!, caption: media.caption })
           : await sendTextMessage({ ...auth, text: body.text! })
@@ -87,7 +94,7 @@ export async function POST(request: Request) {
       sender_type: 'agent',
       content_type: type,
       content_text: type === 'text' ? body.text : media?.caption ?? null,
-      media_url: media?.link ?? null,
+      media_url: media?.link ?? headerImageLink ?? null,
       template_name: type === 'template' ? body.template!.name : null,
       message_id: waMessageId,
       status: 'sent',
@@ -98,5 +105,5 @@ export async function POST(request: Request) {
     console.error('[api/v1/messages] sent but not recorded:', err)
   }
 
-  return NextResponse.json({ ok: true, whatsapp_message_id: waMessageId })
+  return NextResponse.json({ ok: true, whatsapp_message_id: waMessageId, header_image: Boolean(headerImageLink) })
 }

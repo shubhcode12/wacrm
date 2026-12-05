@@ -120,6 +120,8 @@ export interface SendTemplateMessageArgs {
   templateName: string
   language?: string
   params?: string[]
+  /** Public https image for templates approved with an IMAGE header. */
+  headerImageLink?: string
   /** Meta's message_id of the message being replied to. */
   contextMessageId?: string
 }
@@ -138,6 +140,7 @@ export async function sendTemplateMessage(
     templateName,
     language = 'en_US',
     params,
+    headerImageLink,
     contextMessageId,
   } = args
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
@@ -147,14 +150,17 @@ export async function sendTemplateMessage(
     language: { code: language },
   }
 
-  if (params && params.length > 0) {
-    template.components = [
-      {
-        type: 'body',
-        parameters: params.map((p) => ({ type: 'text', text: String(p) })),
-      },
-    ]
+  const components: Record<string, unknown>[] = []
+  if (headerImageLink) {
+    components.push({ type: 'header', parameters: [{ type: 'image', image: { link: headerImageLink } }] })
   }
+  if (params && params.length > 0) {
+    components.push({
+      type: 'body',
+      parameters: params.map((p) => ({ type: 'text', text: String(p) })),
+    })
+  }
+  if (components.length) template.components = components
 
   const body: Record<string, unknown> = {
     messaging_product: 'whatsapp',

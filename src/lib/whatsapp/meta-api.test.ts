@@ -3,6 +3,7 @@ import {
   INTERACTIVE_LIMITS,
   sendInteractiveButtons,
   sendInteractiveList,
+  sendTemplateMessage,
 } from "./meta-api";
 
 // All assertions in this file run BEFORE the network call. We stub fetch
@@ -265,5 +266,41 @@ describe("sendInteractiveList — validation", () => {
         },
       },
     });
+  });
+});
+
+describe("sendTemplateMessage — image header", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const capture = () => {
+    const calls: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      calls.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify({ messages: [{ id: "wamid.T" }] }), { status: 200 });
+    }));
+    return calls;
+  };
+  const args = { phoneNumberId: "p", accessToken: "t", to: "919876543210", templateName: "ticket", language: "en" };
+
+  it("puts the image in a header component before the body params", async () => {
+    const calls = capture();
+    await sendTemplateMessage({ ...args, headerImageLink: "https://x.test/card.png", params: ["Priya"] });
+    expect(calls[0]).toMatchObject({
+      type: "template",
+      template: {
+        name: "ticket",
+        language: { code: "en" },
+        components: [
+          { type: "header", parameters: [{ type: "image", image: { link: "https://x.test/card.png" } }] },
+          { type: "body", parameters: [{ type: "text", text: "Priya" }] },
+        ],
+      },
+    });
+  });
+
+  it("sends no components for a plain template", async () => {
+    const calls = capture();
+    await sendTemplateMessage(args);
+    expect((calls[0] as { template: Record<string, unknown> }).template.components).toBeUndefined();
   });
 });
