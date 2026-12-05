@@ -182,6 +182,45 @@ export async function sendTemplateMessage(
   return { messageId: data.messages[0].id }
 }
 
+export interface SendMediaMessageArgs {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  kind: 'image' | 'video'
+  /** Public https URL Meta downloads the file from. */
+  link: string
+  caption?: string
+}
+
+/**
+ * Send an image or video by link. Like free-form text, only delivers
+ * inside the 24-hour customer service window.
+ */
+export async function sendMediaMessage(
+  args: SendMediaMessageArgs
+): Promise<MetaSendResult> {
+  const { phoneNumberId, accessToken, to, kind, link, caption } = args
+  const response = await fetch(`${META_API_BASE}/${phoneNumberId}/messages`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to,
+      type: kind,
+      [kind]: caption ? { link, caption } : { link },
+    }),
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = await response.json()
+  return { messageId: data.messages[0].id }
+}
+
 // ============================================================
 // Reactions
 // ============================================================
